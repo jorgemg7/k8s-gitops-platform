@@ -1,0 +1,24 @@
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: "stable-alpine"
+service:
+  port: 8080
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+resources:
+  requests: { cpu: 10m, memory: 16Mi }
+  limits: { cpu: 100m, memory: 64Mi }
+ingress:
+  enabled: true
+  className: traefik
+  hosts:
+    - host: 16.171.20.142.nip.io
+      paths:
+        - path: /
+          pathType: Prefix
