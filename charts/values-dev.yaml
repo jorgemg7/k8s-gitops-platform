@@ -1,10 +1,19 @@
 image:
-  repository: nginxinc/nginx-unprivileged
-  tag: "stable-alpine"
+  repository: ghcr.io/stefanprodan/podinfo
+  tag: "6.14.1"
 service:
-  port: 8080
+  port: 9898
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
 podSecurityContext:
   runAsNonRoot: true
+  runAsUser: 65534
   seccompProfile:
     type: RuntimeDefault
 securityContext:
@@ -12,8 +21,8 @@ securityContext:
   capabilities:
     drop: ["ALL"]
 resources:
-  requests: { cpu: 10m, memory: 16Mi }
-  limits: { cpu: 100m, memory: 64Mi }
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { cpu: 200m, memory: 128Mi }
 ingress:
   enabled: true
   className: traefik
