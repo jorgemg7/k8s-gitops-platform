@@ -28,7 +28,7 @@ ingress:
   enabled: true
   className: traefik
   hosts:
-    - host: 16.171.20.142.nip.io
+    - host: 16.192.207.118.nip.io
       paths:
         - path: /
           pathType: Prefix
