@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "demo-app.fullname" . }}
+  labels:
+    {{- include "demo-app.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: demo-app
+      rules:
+        - alert: DemoAppDown
+          expr: up{namespace="{{ .Release.Namespace }}"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Un pod de demo-app no responde a Prometheus"
+        - alert: DemoAppHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}",status=~"5.."}[2m]))
+            / sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}"}[2m])) > 0.05
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Más del 5% de peticiones a demo-app devuelven error 5xx"
+        - alert: DemoAppRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}"}[10m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: "Un pod de demo-app se ha reiniciado más de 2 veces en 10 minutos"
