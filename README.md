@@ -1,3 +1,4 @@
+[README.md](https://github.com/user-attachments/files/35580115/README.md)
 # k8s-gitops-platform
 
 Plataforma Kubernetes en AWS **operada con GitOps**, con **observabilidad completa** (métricas, alertas y logs) y un **laboratorio de incidencias** documentado con runbooks.
@@ -100,13 +101,29 @@ kubectl port-forward svc/monitoring-grafana -n monitoring 3000:80 &
 
 ## Capturas
 
-| Argo CD · app-of-apps | Grafana · dashboard | Loki · causa de la incidencia |
-|---|---|---|
-| ![](docs/img/argocd-apps.png) | ![](docs/img/grafana-dashboard-incidencia.png) | ![](docs/img/loki-panic.png) |
+**Argo CD · las 5 apps gestionadas desde Git (app-of-apps)**
+![Argo CD apps](docs/img/argocd-apps.png)
 
-| Alerta disparada | CI en verde |
-|---|---|
-| ![](docs/img/alerta-firing.png) | ![](docs/img/ci-verde.png) |
+**Argo CD · árbol de recursos de la app demo** (Deployment, pods, Service, Ingress, ServiceMonitor, PrometheusRule, NetworkPolicy, dashboard)
+![Árbol de demo](docs/img/argocd-arbol-demo.png)
+
+**Incidencia 1 · el % de errores 5xx cruza el umbral del 5 %**
+![Dashboard durante la incidencia](docs/img/grafana-dashboard-incidencia.png)
+
+**La alerta `DemoAppHighErrorRate` se dispara**
+![Alerta en Firing](docs/img/alerta-firing.png)
+
+**Incidencia 3 · Loki muestra la causa de los reinicios**
+![Logs del panic en Loki](docs/img/loki-panic.png)
+
+**Pod Security Standards · el clúster rechaza un contenedor inseguro**
+![Pod rechazado por PodSecurity restricted](docs/img/pod-security-rechazo.png)
+
+**Ansible · ejecución idempotente (`changed=0`, `failed=0`)**
+![PLAY RECAP de Ansible](docs/img/ansible-recap.png)
+
+**CI · GitHub Actions en verde**
+![CI en verde](docs/img/ci-verde.png)
 
 ## Coste
 
