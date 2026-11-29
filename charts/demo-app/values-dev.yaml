@@ -15,15 +15,30 @@ readinessProbe:
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 65534
+  runAsGroup: 65534
   seccompProfile:
     type: RuntimeDefault
 securityContext:
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
   capabilities:
     drop: ["ALL"]
+# Con el sistema de ficheros en solo lectura, podinfo escribe en volúmenes temporales
+volumes:
+  - name: tmp
+    emptyDir: {}
+  - name: data
+    emptyDir: {}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: data
+    mountPath: /data
 resources:
   requests: { cpu: 10m, memory: 32Mi }
   limits: { cpu: 200m, memory: 128Mi }
+networkPolicy:
+  enabled: true
 ingress:
   enabled: true
   className: traefik

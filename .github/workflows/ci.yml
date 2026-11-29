@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Helm lint, validación de manifiestos y escaneo de seguridad
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Helm lint
+        run: helm lint charts/demo-app -f charts/demo-app/values-dev.yaml
+
+      - name: Renderizar el chart
+        run: helm template demo charts/demo-app -f charts/demo-app/values-dev.yaml -n demo --skip-tests > rendered.yaml
+
+      - name: Validar manifiestos contra el esquema de Kubernetes (kubeconform)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work ghcr.io/yannh/kubeconform:latest \
+            -strict -summary -ignore-missing-schemas rendered.yaml argocd/
+
+      - name: Escaneo de configuración con Trivy (misconfiguraciones)
+        run: |
+          docker run --rm -v "$PWD:/src" aquasec/trivy:latest config \
+            --severity HIGH,CRITICAL --exit-code 1 /src/rendered.yaml
+
+      - name: Escaneo de vulnerabilidades de la imagen
+        run: |
+          IMAGE=$(grep -m1 'image:' rendered.yaml | awk '{print $2}' | tr -d '"')
+          echo "Escaneando $IMAGE"
+          docker run --rm aquasec/trivy:latest image --severity HIGH,CRITICAL --exit-code 0 "$IMAGE"

@@ -1,0 +1,122 @@
+# Bootstrap completo del nodo: swap, k3s, Helm, Argo CD y app raíz (app-of-apps).
+# Idempotente: se puede ejecutar varias veces sin romper nada.
+#
+#   ansible-playbook site.yml -e grafana_admin_password='...'
+#
+- name: Bootstrap de la plataforma k8s-gitops-platform
+  hosts: k3s
+  become: true
+  vars:
+    k3s_version: v1.37.2+k3s1
+    swap_size_mb: 2048
+    repo_url: https://github.com/jorgemg7/k8s-gitops-platform.git
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+    PATH: "/usr/local/bin:{{ ansible_env.PATH }}"
+
+  pre_tasks:
+    - name: Comprobar que se ha pasado la contraseña de Grafana
+      ansible.builtin.assert:
+        that: grafana_admin_password is defined and grafana_admin_password | length > 0
+        fail_msg: "Pasa la contraseña con -e grafana_admin_password='...'"
+
+  tasks:
+    # ---------- Sistema ----------
+    - name: Paquetes base
+      ansible.builtin.dnf:
+        name: [git, tar]
+        state: present
+
+    - name: Crear swapfile
+      ansible.builtin.command: dd if=/dev/zero of=/swapfile bs=1M count={{ swap_size_mb }}
+      args:
+        creates: /swapfile
+
+    - name: Permisos del swapfile
+      ansible.builtin.file:
+        path: /swapfile
+        mode: "0600"
+
+    - name: Formatear y activar swap
+      ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
+      when: ansible_swaptotal_mb | int == 0
+
+    - name: Swap persistente en fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
+
+    # ---------- k3s ----------
+    - name: Instalar k3s (con cifrado de Secrets en reposo)
+      ansible.builtin.shell: >
+        curl -sfL https://get.k3s.io |
+        INSTALL_K3S_VERSION={{ k3s_version }}
+        INSTALL_K3S_SKIP_SELINUX_RPM=true
+        sh -s - --secrets-encryption
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Esperar a que el nodo esté Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node --all --timeout=180s
+      changed_when: false
+
+    - name: Kubeconfig para ec2-user
+      ansible.builtin.copy:
+        src: "{{ kubeconfig }}"
+        dest: /home/ec2-user/.kube/config
+        remote_src: true
+        owner: ec2-user
+        mode: "0600"
+
+    # ---------- Helm ----------
+    - name: Descargar instalador de Helm 4
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4
+        dest: /tmp/get_helm.sh
+        mode: "0700"
+      when: not ansible_check_mode
+
+    - name: Instalar Helm (verifica checksum)
+      ansible.builtin.command: /tmp/get_helm.sh
+      args:
+        creates: /usr/local/bin/helm
+
+    # ---------- Argo CD ----------
+    - name: Repo de Helm de Argo
+      ansible.builtin.command: helm repo add argo https://argoproj.github.io/argo-helm --force-update
+      changed_when: false
+
+    - name: Instalar / actualizar Argo CD
+      ansible.builtin.command: >
+        helm upgrade --install argocd argo/argo-cd
+        -n argocd --create-namespace
+        --set dex.enabled=false --wait --timeout 10m
+      register: argocd_install
+      changed_when: "'has been upgraded' not in argocd_install.stdout or 'REVISION: 1' in argocd_install.stdout"
+
+    # ---------- Secretos fuera de Git ----------
+    - name: Namespace monitoring
+      ansible.builtin.shell: kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+      changed_when: false
+
+    - name: Secret con la contraseña de Grafana (no se guarda en Git)
+      ansible.builtin.shell: >
+        kubectl create secret generic grafana-admin -n monitoring
+        --from-literal=admin-user=admin
+        --from-literal=admin-password='{{ grafana_admin_password }}'
+        --dry-run=client -o yaml | kubectl apply -f -
+      no_log: true
+      changed_when: false
+
+    # ---------- GitOps ----------
+    - name: Aplicar la app raíz (Argo CD crea el resto desde Git)
+      ansible.builtin.shell: >
+        curl -sfL https://raw.githubusercontent.com/jorgemg7/k8s-gitops-platform/main/argocd/root-app.yaml |
+        kubectl apply -f -
+      register: root_app
+      changed_when: "'created' in root_app.stdout or 'configured' in root_app.stdout"
+
+    - name: Resumen
+      ansible.builtin.debug:
+        msg: "Plataforma lista. Argo CD sincronizará demo, monitoring, loki y alloy desde {{ repo_url }}"
