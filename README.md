@@ -1,3 +1,5 @@
+# k8s-gitops-platform
+
 Plataforma Kubernetes en AWS **operada con GitOps**, con **observabilidad completa** (métricas, alertas y logs) y un **laboratorio de incidencias** documentado con runbooks.
 
 Todo el estado de la plataforma vive en este repositorio: un commit despliega, y cualquier cambio manual en el clúster se revierte solo.
